@@ -1,54 +1,84 @@
+import json
+
+from src.config import DEDUP_MIN_CONF, DEDUP_STRATEGY, DEDUP_TIOU, OUTPUTS_DIR
+from src.evaluation.metrics import compute_tiou
+
+
 """
 Post-processing delle predizioni dello Stage 3: filtro per confidenza e rimozione dei duplicati.
+    --> E' una modifica aggiunta dopo l'analisi degli errori, che ha mostrato come lo Stage 3
+    faccia convergere proposte vicine dello Stage 2 sulla stessa azione (duplicati).
 
-NOTA METODOLOGICA: questo passaggio NON fa parte del paper CoTT.
-E' una modifica aggiunta dopo l'analisi degli errori, che ha mostrato come lo
-Stage 3 faccia convergere proposte vicine sulla stessa azione (duplicati).
-I risultati vanno quindi sempre riportati sia con sia senza deduplicazione.
-
-Regola: due predizioni sono "duplicate" se il loro tIoU e' >= DEDUP_TIOU.
-I gruppi di duplicati vengono sostituiti da una sola predizione, secondo la strategia:
-  - "mean"  : inizio e fine = media dei confini del gruppo   (default)
-  - "union" : dall'inizio piu' precoce alla fine piu' tarda
-  - "keep"  : tiene una sola predizione del gruppo, come la Non-Maximum Suppression
-              (preferisce la confidenza piu' alta, poi le rifinite con successo,
-              poi la piu' lunga)                                  (default)
-
-Prima della deduplicazione si possono scartare le predizioni con confidenza < MIN_CONF
-(confidenza restituita dallo Stage 3, come nel prompt originale del paper).
-Le predizioni senza confidenza (es. fallback dello Stage 3) NON vengono scartate.
-Con MIN_CONF = 0 il filtro e' disattivato.
-
-Soglie e strategia vanno fissate a priori, NON ottimizzate sul ground truth.
-
-Modulo richiamato da main.py.
+    Passi (vedi dedup_actions):
+    * filtro per confidenza: si scartano le predizioni con confidenza < DEDUP_MIN_CONF.
+    * raggruppamento: due predizioni sono duplicate se il loro tIoU e' >= DEDUP_TIOU.
+    * ogni gruppo diventa UNA predizione, secondo DEDUP_STRATEGY:
+       - "keep"  : tiene la predizione migliore del gruppo, come la Non-Maximum Suppression
+                   (confidenza piu' alta, poi rifinita con successo, poi la piu' lunga)  [default]
+       - "mean"  : inizio e fine = media dei confini del gruppo
+       - "union" : dall'inizio piu' precoce alla fine piu' tarda
 """
 
-import json
-from pathlib import Path
 
-from src.evaluate import OUTPUTS_DIR, compute_tiou
-
-DEDUP_TIOU = 0.5
-DEDUP_STRATEGY = "keep"
-MIN_CONF = 0.0
 STRATEGIES = ("mean", "union", "keep")
 
 INPUT_NAME = "refined_actions.json"
 OUTPUT_NAME = "refined_actions_dedup.json"
 
 
+
+def segment(action):
+    """(inizio, fine) di un'azione, in secondi."""
+    return float(action["start_time"]), float(action["end_time"])
+
+
+def confidence_of(action):
+    """Confidenza come float, oppure None se assente"""
+    c = action.get("confidence")
+    return float(c) if isinstance(c, (int, float)) else None
+
+
+def rank_key(action):
+    """Chiave di preferenza dentro un gruppo (si prende il massimo):
+        * confidenza piu' alta (senza confidenza conta come -1, cioe' ultima);
+        * a parità, rifinita con successo dallo Stage 3 (refined=True) prima del fallback;
+        * a parità', la piu' lunga."""
+    
+    conf = confidence_of(action)
+    start, end = segment(action)
+    return (
+        conf if conf is not None else -1.0,
+        bool(action.get("refined", True)),
+        end - start,
+    )
+
+
+
+def filter_by_confidence(actions, min_conf):
+    """Scarta le azioni con confidenza < min_conf; quelle senza confidenza restano.
+    Con min_conf <= 0 non scarta niente."""
+
+    if min_conf <= 0:
+        return actions
+    return [a for a in actions if confidence_of(a) is None or confidence_of(a) >= min_conf]
+
+
 def cluster_duplicates(actions, thr):
-    """Raggruppa le azioni che hanno tIoU >= thr con almeno un membro del gruppo."""
-    actions = sorted(actions, key=lambda a: (float(a["start_time"]), float(a["end_time"])))
-    clusters = []
+    """Raggruppa le azioni duplicate.
+    Le azioni vengono visitate in ordine di inizio; ognuna entra nel PRIMO gruppo che
+    contiene almeno un membro con tIoU >= thr, altrimenti apre un gruppo nuovo.
+    Basta somigliare a UN membro: A~B e B~C mettono A, B, C insieme anche se A e C
+    non si sovrappongono abbastanza (catena)."""
+
+    actions = sorted(actions, key=segment)
+    clusters = [] # lista di liste, liste che contengono i gruppi che a loro volta contengono le azioni
     for act in actions:
-        seg = (float(act["start_time"]), float(act["end_time"]))
-        target = None
-        for cluster in clusters:
-            if any(compute_tiou(seg, (float(m["start_time"]), float(m["end_time"]))) >= thr for m in cluster):
-                target = cluster
-                break
+        seg = segment(act)
+        target = next(
+            (cluster for cluster in clusters
+             if any(compute_tiou(seg, segment(m)) >= thr for m in cluster)),
+            None,
+        )
         if target is None:
             clusters.append([act])
         else:
@@ -56,41 +86,26 @@ def cluster_duplicates(actions, thr):
     return clusters
 
 
-def confidence_of(action):
-    c = action.get("confidence")
-    return float(c) if isinstance(c, (int, float)) else None
-
-
-def rank_key(action):
-    """Ordine di preferenza: confidenza piu' alta, poi rifinita con successo, poi piu' lunga."""
-    conf = confidence_of(action)
-    return (
-        conf if conf is not None else -1.0,
-        bool(action.get("refined", True)),
-        float(action["end_time"]) - float(action["start_time"]),
-    )
-
-
-def filter_by_confidence(actions, min_conf):
-    if min_conf <= 0:
-        return actions
-    return [a for a in actions if confidence_of(a) is None or confidence_of(a) >= min_conf]
-
 
 def collapse(cluster, strategy):
-    if len(cluster) == 1:
+    """Sostituisce un gruppo con una sola predizione.
+    Descrizione, confidenza e altri campi vengono sempre dalla migliore del gruppo
+    (rank_key); la strategia decide solo inizio e fine. "merged_from" elenca gli
+    action_id dello Stage 3 confluiti, per poter risalire all'origine."""
+
+    if len(cluster) == 1: # nessun duplicato
         return {**cluster[0], "merged_from": [cluster[0]["action_id"]]}
 
     starts = [float(a["start_time"]) for a in cluster]
     ends = [float(a["end_time"]) for a in cluster]
-    rep = max(cluster, key=rank_key)
+    rep = max(cluster, key=rank_key) # rappresentante del gruppo
 
     if strategy == "mean":
         start, end = sum(starts) / len(starts), sum(ends) / len(ends)
     elif strategy == "union":
         start, end = min(starts), max(ends)
     elif strategy == "keep":
-        start, end = float(rep["start_time"]), float(rep["end_time"])
+        start, end = segment(rep)
     else:
         raise ValueError(f"Strategia sconosciuta: {strategy} (ammesse: {STRATEGIES})")
 
@@ -102,9 +117,17 @@ def collapse(cluster, strategy):
     }
 
 
-def dedup_actions(actions, thr=DEDUP_TIOU, strategy=DEDUP_STRATEGY, min_conf=MIN_CONF):
-    actions = [{"action_id": i, **a} for i, a in enumerate(actions)]  # garantisce un id
+def dedup_actions(actions, thr=DEDUP_TIOU, strategy=DEDUP_STRATEGY, min_conf=DEDUP_MIN_CONF):
+    """
+    È la funzione centrale del modulo. 
+    Non fa calcoli suoi: mette in fila i passaggi visti finora, 
+    cioè filtro, raggruppamento e collasso, e alla fine riordina e rinumera.
+    """
+
+    # action_id serve a "merged_from": se un'azione non ce l'ha, si usa la sua posizione
+    actions = [{"action_id": i, **a} for i, a in enumerate(actions)]
     actions = filter_by_confidence(actions, min_conf)
+
     merged = [collapse(c, strategy) for c in cluster_duplicates(actions, thr)]
     merged.sort(key=lambda a: (a["start_time"], a["end_time"]))
     for idx, act in enumerate(merged):
@@ -112,8 +135,10 @@ def dedup_actions(actions, thr=DEDUP_TIOU, strategy=DEDUP_STRATEGY, min_conf=MIN
     return merged
 
 
-def run(video_id: str, thr: float = DEDUP_TIOU, strategy: str = DEDUP_STRATEGY,
-        min_conf: float = MIN_CONF, verbose=True):
+
+def run(video_id, thr=DEDUP_TIOU, strategy=DEDUP_STRATEGY, min_conf=DEDUP_MIN_CONF, verbose=True):
+    """Deduplica l'output dello Stage 3 di un video. ù
+    Restituisce None se lo Stage 3 manca."""
     stage3_dir = OUTPUTS_DIR / video_id / "stage3"
     input_file = stage3_dir / INPUT_NAME
     if not input_file.exists():
@@ -124,6 +149,7 @@ def run(video_id: str, thr: float = DEDUP_TIOU, strategy: str = DEDUP_STRATEGY,
     actions = json.loads(input_file.read_text(encoding="utf-8"))
     deduped = dedup_actions(actions, thr, strategy, min_conf)
 
+    # i parametri vengono salvati con il risultato: si sa sempre con quali soglie e' stato ottenuto
     output = {
         "video_id": video_id,
         "dedup_tiou": thr,
