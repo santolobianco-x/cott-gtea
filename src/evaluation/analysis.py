@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from src.evaluate import (
+from src.evaluation.metrics import (
     GT_DIR, OUTPUTS_DIR, RESULTS_DIR, STAGES,
     compute_tiou, f1_from_counts, hungarian_f1, load_gtea_gt,
 )

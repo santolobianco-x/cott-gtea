@@ -28,8 +28,8 @@ from pathlib import Path
 
 import requests
 
-from src.generate_transition_captions import API_URL, MODEL_NAME, encode_image, frame_number
-from src.refine_action_instances import parse_ts
+from src.labeler.stage1_transitions import API_URL, MODEL_NAME, encode_image, frame_number
+from src.labeler.stage3_refine import parse_ts
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FPS = 2

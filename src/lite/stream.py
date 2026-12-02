@@ -19,8 +19,7 @@ import time
 
 import torch
 
-from src.evaluate import OUTPUTS_DIR
-
+from src.config import OUTPUTS_DIR
 FPS = 2
 ACT_THR = 0.5
 PROG_HIGH = 0.5

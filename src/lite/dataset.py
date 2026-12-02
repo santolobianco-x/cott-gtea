@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.evaluate import GT_DIR, OUTPUTS_DIR, load_gtea_gt
+from src.config import GT_DIR, OUTPUTS_DIR
+from src.evaluation.metrics import load_gtea_gt
 
 FPS = 2
 LABEL_SOURCES = {

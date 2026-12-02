@@ -110,6 +110,14 @@ LITE_PROG_DROP = 0.3       # ...e crolla di almeno 0.3 (inizia una nuova azione)
 
 
 # =============================================================================
+# DEDUPLICAZIONE (post-processing dello Stage 3, NON nel paper)
+# =============================================================================
+DEDUP_TIOU = 0.5          # due predizioni con tIoU >= soglia sono duplicate
+DEDUP_STRATEGY = "keep"   # "keep" (come NMS) | "mean" | "union"
+DEDUP_MIN_CONF = 0.0      # scarta le predizioni con confidenza < soglia (0 = filtro spento)
+
+
+# =============================================================================
 # FUNZIONI DI UTILITA'
 # =============================================================================
 def all_video_ids():

@@ -14,7 +14,7 @@ from src.config import (
 
 
 """
-CoTT - Stage 1: Transition Captioning (sottotitolazione delle transizioni)
+Stage 1: Transition Captioning (sottotitolazione delle transizioni)
 
     --> invece di chiedere quali azioni ci sono, si chiede di osservare tra una coppia di
         frame consecutivi, con uno stato:

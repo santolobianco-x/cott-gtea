@@ -21,7 +21,9 @@ from datetime import datetime
 import numpy as np
 from scipy.stats import wilcoxon
 
-from src.evaluate import OUTPUTS_DIR, RESULTS_DIR, STAGES, f1_from_counts, run as evaluate_video
+
+from src.config import OUTPUTS_DIR, RESULTS_DIR
+from src.evaluation.metrics import STAGES, f1_from_counts, run as evaluate_video
 
 THRESHOLDS = (0.3, 0.5, 0.7)
 N_BOOTSTRAP = 10000

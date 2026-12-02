@@ -16,7 +16,9 @@ import time
 import numpy as np
 import torch
 
-from src.evaluate import OUTPUTS_DIR, RESULTS_DIR, run as evaluate_video, summarize_batch
+
+from src.config import OUTPUTS_DIR, RESULTS_DIR
+from src.evaluation.metrics import run as evaluate_video, summarize_batch
 from src.lite.dataset import load_video, make_windows, subject_of
 from src.lite.features import DEFAULT_MODEL, features_path
 from src.lite.model import CoTTLite, cott_lite_loss
