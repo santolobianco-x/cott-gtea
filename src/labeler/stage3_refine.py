@@ -1,16 +1,3 @@
-import json
-import re
-import time
-
-import requests
-
-from src.config import (
-    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, MODEL_NAME, OUTPUTS_DIR,
-    S3_MAX_FRAMES, S3_MAX_TOKENS, S3_PADDING, S3_PAUSE, S3_TEMPERATURE, S3_TIMEOUT,
-)
-from src.labeler.stage1_transitions import encode_image   # stessa codifica delle immagini dello Stage 1
-
-
 """
 Stage 3: Action Refinement
     -> Lo Stage 2 propone azioni ricavate solo dal testo, quindi con
@@ -20,6 +7,20 @@ Stage 3: Action Refinement
             * rifinendo la risposta acquisita dallo stage 2;
             * chiedendo la confidenza della risposta.
 """
+import time
+
+import requests
+
+from src.config import (
+    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, MODEL_NAME, OUTPUTS_DIR,
+    S3_MAX_FRAMES, S3_MAX_TOKENS, S3_PADDING, S3_PAUSE, S3_TEMPERATURE, S3_TIMEOUT,
+)
+from src.utils.images import encode_image   # stessa codifica delle immagini dello Stage 1
+from src.utils.io import load_json, save_json
+from src.utils.parsing import clean_description, extract_json, parse_confidence, parse_ts
+
+
+
 
 
 PROMPT_VERSION = "stage3_conf_v2"
@@ -123,46 +124,6 @@ def call_model(messages):
     return response.json()["choices"][0]["message"]["content"]
 
 
-def extract_json(raw_text):
-    """Estrae il JSON dalla risposta, tollerando gli errori tipici dei modelli piccoli."""
-
-    text = re.sub(r"```json\s*", "", raw_text)
-    text = re.sub(r"```\s*", "", text)
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
-        raise ValueError("JSON non trovato nella risposta.")
-    json_str = re.sub(r",\s*([\]}])", r"\1", text[start : end + 1])
-    return json.loads(json_str)
-
-
-def parse_ts(val):
-    """Timestamp -> float."""
-    if isinstance(val, (int, float)):
-        return float(val)
-    if isinstance(val, str):
-        try:
-            return float(val.strip().rstrip("sS").strip())
-        except ValueError:
-            return None
-    return None
-
-
-def parse_confidence(val):
-    """Confidenza -> float in [0, 1]."""
-    if isinstance(val, str):
-        val = val.strip().rstrip("%")
-        try:
-            val = float(val)
-        except ValueError:
-            return None
-    if not isinstance(val, (int, float)):
-        return None
-    val = float(val)
-    if 1.0 < val <= 100.0: # caso risposta in percentuale
-        val /= 100.0
-    return val if 0.0 <= val <= 1.0 else None
-
-
 def build_refined(action, raw_text, padded_start, padded_end):
     """Azione rifinita a partire dalla risposta del modello.
     I tempi sono accettati solo se stanno dentro la regione mostrata e inizio < fine;
@@ -172,7 +133,7 @@ def build_refined(action, raw_text, padded_start, padded_end):
     s = parse_ts(parsed.get("start"))
     e = parse_ts(parsed.get("end"))
     confidence = parse_confidence(parsed.get("confidence"))
-    desc = re.sub(r"</?(start|end)>", "", str(parsed.get("description", ""))).strip()
+    desc = clean_description(parsed.get("description", ""))
 
     valid_time = s is not None and e is not None and padded_start <= s < e <= padded_end
     if valid_time:
@@ -229,15 +190,6 @@ def process_action(action, frames_dir, raw_dir, max_side):
 
 
 
-def save_json(path, data):
-    """Scrittura atomica: se il processo si interrompe,
-    il file resta quello vecchio e completo, mai troncato a meta'."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
 def load_existing(output_file, force):
     """Azioni gia' rifinite con la versione di prompt corrente.
     Se il file contiene risultati di una versione diversa, ne salva prima un backup, 
@@ -246,7 +198,7 @@ def load_existing(output_file, force):
     if force or not output_file.exists():
         return {}
 
-    items = json.loads(output_file.read_text(encoding="utf-8"))
+    items = load_json(output_file)
     current = {it["action_id"]: it for it in items if it.get("prompt_version") == PROMPT_VERSION}
 
     if len(current) < len(items):
@@ -254,7 +206,7 @@ def load_existing(output_file, force):
         tag = "_".join(sorted(str(v) for v in old_versions))
         backup = output_file.with_name(f"refined_actions_{tag}.json")
         if not backup.exists():
-            backup.write_text(json.dumps(items, indent=4, ensure_ascii=False), encoding="utf-8")
+            save_json(backup, items)
             print(f"Backup dei risultati della versione precedente: {backup.name}")
     return current
 
@@ -275,7 +227,7 @@ def run(video_id, image_side=IMAGE_SIDE, force=False):
 
     if not input_file.exists():
         raise FileNotFoundError(f"File JSON di input non trovato: {input_file}")
-    actions = json.loads(input_file.read_text(encoding="utf-8"))["actions"]
+    actions = load_json(input_file)["actions"]
     refined_map = load_existing(output_file, force)   # action_id -> azione rifinita
 
     print("\n" + "=" * 55)

@@ -28,8 +28,10 @@ from pathlib import Path
 
 import requests
 
-from src.labeler.stage1_transitions import API_URL, MODEL_NAME, encode_image, frame_number
-from src.labeler.stage3_refine import parse_ts
+from src.config import API_URL, MODEL_NAME
+from src.utils.images import encode_image, frame_number
+from src.utils.io import load_json, save_json
+from src.utils.parsing import clean_description, parse_ts
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FPS = 2
@@ -78,13 +80,6 @@ def load_frames(video_id):
     return files
 
 
-def save_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
 def parse_intervals(raw_text):
     """Estrae la lista di intervalli dalla risposta. Tollera JSON troncati:
     se il JSON completo non e' valido, recupera i singoli oggetti {...} completi."""
@@ -127,7 +122,7 @@ def to_actions(items, t_min, t_max):
         s, e = max(t_min, s), min(t_max, e)
         if e <= s:
             continue
-        desc = re.sub(r"</?(start|end)>", "", str(it.get("description", ""))).strip()
+        desc = clean_description(it.get("description", ""))
         actions.append({"start_time": round(s, 3), "end_time": round(e, 3), "description": desc})
     return actions
 
@@ -182,7 +177,7 @@ def write_predictions(out_dir, video_id, mode, config, actions):
     for i, a in enumerate(actions):
         a["action_id"] = i
     save_json(out_dir / "predictions.json",
-              {"video_id": video_id, "baseline": mode, "config": config, "actions": actions})
+              {"video_id": video_id, "baseline": mode, "config": config, "actions": actions}, indent=2)
 
 
 # ============================================================
@@ -201,7 +196,7 @@ def run_slide(video_id, force=False, image_side=DEFAULT_IMAGE_SIDE):
 
     results = {}
     if not force and windows_file.exists():
-        saved = json.loads(windows_file.read_text(encoding="utf-8"))
+        saved = load_json(windows_file)
         if saved.get("config") == config:
             results = {w["window_id"]: w for w in saved["windows"] if w["status"] == "success"}
 
@@ -217,7 +212,7 @@ def run_slide(video_id, force=False, image_side=DEFAULT_IMAGE_SIDE):
             res = {"status": "error", "error": f"{type(err).__name__}: {err}", "actions": []}
             print(f"  ERRORE: {res['error']}")
         results[wid] = {"window_id": wid, **res}
-        save_json(windows_file, {"config": config, "windows": [results[k] for k in sorted(results)]})
+        save_json(windows_file, {"config": config, "windows": [results[k] for k in sorted(results)]}, indent=2)
         time.sleep(PAUSE_SECONDS)
 
     failed = [k for k, w in results.items() if w["status"] != "success"]
@@ -235,7 +230,7 @@ def run_whole(video_id, force=False, image_side=DEFAULT_IMAGE_SIDE, fps=FPS):
     config = {"prompt_version": PROMPT_VERSION, "model": MODEL_NAME, "fps": fps, "image_side": image_side}
 
     if not force and pred_file.exists():
-        saved = json.loads(pred_file.read_text(encoding="utf-8"))
+        saved = load_json(pred_file)
         if saved.get("config") == config and saved.get("status") == "success":
             print(f"[Baseline whole] {video_id}: gia' fatto, salto.")
             return
@@ -254,10 +249,10 @@ def run_whole(video_id, force=False, image_side=DEFAULT_IMAGE_SIDE, fps=FPS):
         print(f"  ERRORE: {res['error']}")
 
     write_predictions(out_dir, video_id, "whole", config, res["actions"])
-    data = json.loads(pred_file.read_text(encoding="utf-8"))
+    data = load_json(pred_file)
     data["status"] = res["status"]
     data["error"] = res.get("error")
-    save_json(pred_file, data)
+    save_json(pred_file, data, indent=2)
     print(f"[Baseline whole] {video_id}: {len(res['actions'])} azioni ({res['status']})")
 
 

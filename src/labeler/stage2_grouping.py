@@ -1,15 +1,3 @@
-import hashlib
-import json
-import re
-
-import requests
-
-from src.config import (
-    API_URL, MODEL_NAME, OUTPUTS_DIR,
-    S2_BATCH_SIZE, S2_BATCH_STRIDE, S2_MAX_TOKENS, S2_RETRY_TEMPERATURES, S2_TIMEOUT,
-)
-
-
 """
 Stage 2: Action Grouping (raggruppamento delle transizioni in azioni).
 
@@ -21,6 +9,20 @@ Il paper passa tutto il video in una volta; con un modello piccolo e un contesto
 lavoriamo invece a BLOCCHI di 20 transizioni che si sovrappongono di 5, e alla fine
 uniamo le azioni dei blocchi.
 """
+
+import hashlib
+import json
+import re
+
+import requests
+
+from src.config import (
+    API_URL, MODEL_NAME, OUTPUTS_DIR,
+    S2_BATCH_SIZE, S2_BATCH_STRIDE, S2_MAX_TOKENS, S2_RETRY_TEMPERATURES, S2_TIMEOUT,
+)
+from src.utils.io import load_json, save_json
+
+
 
 
 # Etichetta della versione del prompt (v3 = terza versione).
@@ -69,7 +71,7 @@ def load_checkpoint(checkpoint_file, batch_hash, force):
     if force or not checkpoint_file.exists():
         return None
     
-    ckpt = json.loads(checkpoint_file.read_text(encoding="utf-8"))
+    ckpt = load_json(checkpoint_file)
 
     if ckpt.get("batch_hash") != batch_hash:
         print("Checkpoint obsoleto: ricalcolo.")
@@ -77,17 +79,6 @@ def load_checkpoint(checkpoint_file, batch_hash, force):
     
     print("Checkpoint valido trovato: recupero risultato.")
     return ckpt["result"]
-
-
-def save_json(path, data):
-    """Scrittura atomica"""
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-
-    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
 
 
 def build_prompt(transitions):
@@ -322,7 +313,7 @@ def run(video_id, force=False):
     if not input_file.exists():
         raise FileNotFoundError(f"File JSON di input non trovato: {input_file}")
     
-    transitions = json.loads(input_file.read_text(encoding="utf-8"))
+    transitions = load_json(input_file)
     transition_map = {t["transition_id"]: t for t in transitions}
 
     

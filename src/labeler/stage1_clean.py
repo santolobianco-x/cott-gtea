@@ -1,15 +1,17 @@
-import json
-from src.config import OUTPUTS_DIR
-
-
 """
-CoTT - Stage 1: una sola versione per ogni transizione.
+Stage 1: una sola versione per ogni transizione.
 
 Le finestre dello Stage 1 si sovrappongono a meta' (12 frame, passo 6), quindi le
 transizioni interne vengono descritte due volte, da due finestre diverse.
 
 Questo passo tiene una versione per ogni transizione e controlla che i dati siano coerenti.
 """
+
+from src.config import OUTPUTS_DIR
+from src.utils.io import load_json, save_json
+
+
+
 
 # campi che ogni transizione deve avere
 REQUIRED_FIELDS = [
@@ -68,23 +70,13 @@ def clean_transition(transition):
     }
 
 
-def save_json(path, data):
-    """Scrittura atomica(file temporaneo + rinomina)"""
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-
-    tmp.write_text(json.dumps(data, indent=4, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
 def clean_captions(input_file, output_file):
     """Legge tutte le transizioni, tiene la prima occorrenza di ognuna e salva il risultato."""
 
     if not input_file.exists():
         raise FileNotFoundError(f"File di input non trovato: {input_file}")
 
-    transitions = json.loads(input_file.read_text(encoding="utf-8"))
+    transitions = load_json(input_file)
 
     # Deduplicazione. 
     # transitions_all.json e' ordinato per (tempo, finestra): per ogni
@@ -112,5 +104,6 @@ def clean_captions(input_file, output_file):
 
 def run(video_id):
     """Punto di ingresso usato da main.py: pulisce le transizioni dello Stage 1 di un video."""
+
     stage1_dir = OUTPUTS_DIR / video_id / "stage1"
     clean_captions(stage1_dir / "transitions_all.json", stage1_dir / "transitions_cleaned.json")

@@ -1,18 +1,3 @@
-import base64
-import json
-import re
-import time
-import cv2
-import requests
-
-
-from src.config import (
-    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, JPEG_QUALITY, MODEL_NAME, OUTPUTS_DIR,
-    S1_MAX_TOKENS, S1_PAUSE, S1_RETRIES, S1_STRIDE, S1_TEMPERATURE, S1_TIMEOUT, S1_WINDOW_SIZE,
-)
-
-
-
 """
 Stage 1: Transition Captioning (sottotitolazione delle transizioni)
 
@@ -25,6 +10,18 @@ Stage 1: Transition Captioning (sottotitolazione delle transizioni)
 
     
 """
+import re
+import time
+import requests
+
+
+from src.config import (
+    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, JPEG_QUALITY, MODEL_NAME, OUTPUTS_DIR,
+    S1_MAX_TOKENS, S1_PAUSE, S1_RETRIES, S1_STRIDE, S1_TEMPERATURE, S1_TIMEOUT, S1_WINDOW_SIZE,
+)
+from src.utils.images import encode_image, frame_number
+from src.utils.io import load_json, save_json
+
 
 PROMPT_VERSION = "stage1_small_v4"
 OUTPUT_FORMAT = "numbered_lines_v1"
@@ -88,16 +85,6 @@ def build_user_prompt(n_frames):
 
 
 
-def frame_number(path):
-    """Si ricava il numero di un frame dal nome del suo file"""
-    match = re.search(r"(\d+)", path.stem)
-    if not match:
-        raise ValueError(f"Nome frame non riconosciuto: {path.name}")
-    return int(match.group(1))
-
-
-
-
 def load_frames(frames_dir):
     """Elenco ordinato dei frame del video, con un controllo che non ne manchi nessuno."""
 
@@ -140,33 +127,6 @@ def create_windows(frame_files):
         })
         
     return windows
-
-
-
-def encode_image(image_path, max_side):
-
-    """Ridimensiona l'immagine (lato massimo max_side px) e la converte in testo base64,
-    il formato con cui le immagini viaggiano dentro una richiesta HTTP."""
-    image = cv2.imread(str(image_path))
-
-    if image is None:
-        raise ValueError(f"Impossibile leggere l'immagine: {image_path}")
-    
-    height, width = image.shape[:2]
-
-    scale = min(1.0, max_side / max(height, width)) # vengono rimpicciolite
-
-    if scale < 1.0:
-        image = cv2.resize(image, (int(width * scale), int(height * scale)), interpolation=cv2.INTER_AREA)
-    
-    ok, buffer = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
-
-    if not ok:
-        raise ValueError(f"Errore nella codifica: {image_path}")
-    
-    encoded = base64.b64encode(buffer).decode("utf-8")
-
-    return f"data:image/jpeg;base64,{encoded}"
 
 
 
@@ -312,15 +272,6 @@ def build_transitions(window, parsed):
 
 
 
-def save_json(path, data):
-    """Scrittura atomica: prima su un file temporaneo, poi rinomina.
-    Se il programma viene interrotto a meta', il file vecchio resta integro."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
 def load_existing(windows_file, config, force):
     """Risultati gia' salvati, per riprendere da dove ci si era fermati.
     Se nel frattempo e' cambiata la configurazione, i vecchi risultati non sono validi."""
@@ -328,7 +279,7 @@ def load_existing(windows_file, config, force):
     if force or not windows_file.exists():
         return {}
     
-    data = json.loads(windows_file.read_text(encoding="utf-8"))
+    data = load_json(windows_file)
 
 
     if data.get("config") != config:
@@ -346,13 +297,13 @@ def write_outputs(video_id, windows_file, flat_file, config, results):
         "stage": "transition_captioning",
         "config": config,
         "windows": windows,
-    })
+    }, indent=2)
 
     flat = [t for window in windows if window["status"] == "success" for t in window["transitions"]]
 
     flat.sort(key=lambda transition: (transition["start_time"], transition["window_id"]))
 
-    save_json(flat_file, flat)
+    save_json(flat_file, flat, indent=2)
 
 
 
@@ -372,7 +323,7 @@ def error_result(window, error, attempts=None):
 def process_window(window, raw_dir, max_side, retries):
     """Elabora una finestra: chiama il modello finche' la risposta e' valida"""
     wid = window["window_id"]
-    expected = S1_WINDOW_SIZE - 1           # 12 frame -> 11 transizioni (righe attese)
+    expected = S1_WINDOW_SIZE - 1 # 12 frame -> 11 transizioni (righe attese)
     last_error = None # motivo dell'ultimo scarto, da riportare se falliscono tutti
 
     for attempt in range(retries + 1):    
@@ -465,7 +416,7 @@ def run(video_id, force=False, image_side=IMAGE_SIDE, retries=S1_RETRIES):
         write_outputs(video_id, windows_file, flat_file, config, results)   # salva dopo ogni finestra
         time.sleep(S1_PAUSE)
 
-    # riscrive comunque gli output, cosi' transitions_all.json esiste anche se non c'era niente da fare.
+    # riscrive comunque gli output, così transitions_all.json esiste anche se non c'era niente da fare.
     write_outputs(video_id, windows_file, flat_file, config, results)
 
     print("\n" + "=" * 60)

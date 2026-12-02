@@ -67,11 +67,12 @@ S3_TIMEOUT = 600
 S3_PAUSE = 0.3
 
 # =============================================================================
-# POST-PROCESSING (aggiunta nostra, NON nel paper)
+# DEDUPLICAZIONE (post-processing dello Stage 3: aggiunta nostra, NON nel paper)
 # =============================================================================
-DEDUP_TIOU = 0.5          # due azioni con tIoU >= 0.5 sono considerate duplicate
-DEDUP_STRATEGY = "keep"   # keep (come NMS) | mean | union
-MIN_CONF = 0.0            # filtro sulla confidenza (0 = disattivato: col 3B non e' informativa)
+DEDUP_TIOU = 0.5          # due predizioni con tIoU >= soglia sono duplicate
+DEDUP_STRATEGY = "keep"   # "keep" (come NMS) | "mean" | "union"
+DEDUP_MIN_CONF = 0.0      # scarta le predizioni con confidenza < soglia
+                          # (0 = filtro spento: col modello 3B la confidenza non e' informativa)
 
 # =============================================================================
 # BASELINE (Figura 1 del paper) e controllo cieco
@@ -107,14 +108,6 @@ LITE_WINDOW_STRIDE = 8     # passo tra le finestre di training
 LITE_ACT_THR = 0.5         # streaming: un'azione inizia se P(azione) supera 0.5...
 LITE_PROG_HIGH = 0.5       # ...e finisce se la progression era > 0.5...
 LITE_PROG_DROP = 0.3       # ...e crolla di almeno 0.3 (inizia una nuova azione)
-
-
-# =============================================================================
-# DEDUPLICAZIONE (post-processing dello Stage 3, NON nel paper)
-# =============================================================================
-DEDUP_TIOU = 0.5          # due predizioni con tIoU >= soglia sono duplicate
-DEDUP_STRATEGY = "keep"   # "keep" (come NMS) | "mean" | "union"
-DEDUP_MIN_CONF = 0.0      # scarta le predizioni con confidenza < soglia (0 = filtro spento)
 
 
 # =============================================================================

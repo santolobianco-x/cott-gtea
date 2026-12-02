@@ -1,8 +1,3 @@
-import json
-import re
-
-from src.config import OUTPUTS_DIR
-
 """
 Sottotitoli (.srt) per la demo.
     --> Trasforma le azioni rifinite dello Stage 3 in un file di sottotitoli: aprendo il video
@@ -10,6 +5,11 @@ Sottotitoli (.srt) per la demo.
     nell'intervallo in cui il labeler l'ha localizzata. Serve per controllare a occhio
     le predizioni e per la presentazione.
 """
+from src.config import OUTPUTS_DIR
+from src.utils.io import load_json
+from src.utils.parsing import clean_description
+
+
 
 
 def format_timestamp(seconds_float):
@@ -27,7 +27,7 @@ def subtitle_text(action):
     """Testo del sottotitolo: descrizione senza i tag <start>/<end>, 
     più [Stage2] se fallback."""
 
-    desc = re.sub(r"</?(start|end)>", "", str(action["description"])).strip()
+    desc = clean_description(action["description"])
     tag = "" if action.get("refined", True) else " [Stage2]"
     return f"{desc}{tag}"
 
@@ -39,7 +39,7 @@ def run(video_id):
 
     if not input_json.exists():
         raise FileNotFoundError(f"File JSON non trovato: {input_json}")
-    actions = json.loads(input_json.read_text(encoding="utf-8"))
+    actions = load_json(input_json)
 
     # i player si aspettano i sottotitoli in ordine di tempo
     actions.sort(key=lambda a: (float(a["start_time"]), float(a["end_time"])))
