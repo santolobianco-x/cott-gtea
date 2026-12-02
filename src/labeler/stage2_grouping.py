@@ -14,12 +14,11 @@ import hashlib
 import json
 import re
 
-import requests
-
 from src.config import (
-    API_URL, MODEL_NAME, OUTPUTS_DIR,
+    OUTPUTS_DIR,
     S2_BATCH_SIZE, S2_BATCH_STRIDE, S2_MAX_TOKENS, S2_RETRY_TEMPERATURES, S2_TIMEOUT,
 )
+from src.model_client import ModelClient
 from src.utils.io import load_json, save_json
 
 
@@ -112,24 +111,15 @@ def build_prompt(transitions):
                 """
 
 
+CLIENT = ModelClient(max_tokens=S2_MAX_TOKENS, timeout=S2_TIMEOUT)
+
+
 def group_actions(transitions, temperature):
     """Chiede al modello di raggruppare un blocco di transizioni. 
     Restituisce il testo grezzo."""
 
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [{"role": "user", "content": build_prompt(transitions)}],
-        "temperature": temperature,
-        "max_tokens": S2_MAX_TOKENS,
-    }
-
-    response = requests.post(API_URL, json=payload, timeout=S2_TIMEOUT)
-
-    if not response.ok:
-        print("\nERRORE HTTP:", response.status_code)
-        response.raise_for_status()
-
-    return response.json()["choices"][0]["message"]["content"]
+    messages = [{"role": "user", "content": build_prompt(transitions)}]
+    return CLIENT.chat(messages, temperature=temperature).text
 
 
 LINE_RE = re.compile(r"^\s*(\d+)\s*[-–to]+\s*(\d+)\s*\|\s*(.+?)\s*$", re.IGNORECASE)

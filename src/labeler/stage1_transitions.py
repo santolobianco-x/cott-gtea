@@ -12,14 +12,14 @@ Stage 1: Transition Captioning (sottotitolazione delle transizioni)
 """
 import re
 import time
-import requests
 
 
 from src.config import (
-    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, JPEG_QUALITY, MODEL_NAME, OUTPUTS_DIR,
+    FPS, FRAMES_DIR, IMAGE_SIDE, JPEG_QUALITY, MODEL_NAME, OUTPUTS_DIR,
     S1_MAX_TOKENS, S1_PAUSE, S1_RETRIES, S1_STRIDE, S1_TEMPERATURE, S1_TIMEOUT, S1_WINDOW_SIZE,
 )
-from src.utils.images import encode_image, frame_number
+from src.model_client import ModelClient, image_part
+from src.utils.images import frame_number
 from src.utils.io import load_json, save_json
 
 
@@ -138,38 +138,31 @@ def build_user_content(window, max_side):
 
     for position, path in enumerate(paths, start=1):
         content.append({"type": "text", "text": f"Frame {position}:"})
-        content.append({"type": "image_url", "image_url": {"url": encode_image(path, max_side)}})
+        content.append(image_part(path, max_side))
     return content
 
+
+
+CLIENT = ModelClient(
+    max_tokens=S1_MAX_TOKENS,
+    timeout=S1_TIMEOUT,
+    temperature=S1_TEMPERATURE, # la temperatura influza la scelta delle parole più probabili
+    # temperatura vicino lo 0 permette di non avere risposte più varie, ma più probabili
+)
 
 
 def call_model(window, max_side):
     """Invia la finestra al server del modello e restituisce testo, motivo di fine e token usati."""
 
     # pacco da spedire al modello
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": build_user_content(window, max_side)},
-        ],
-        "temperature": S1_TEMPERATURE, # la temperatura influza la scelta delle parole più probabili
-        # temperatura vicino lo 0 permette di non avere risposte più varie, ma più probabili
-        "max_tokens": S1_MAX_TOKENS,
-    }
-
-    response = requests.post(API_URL, json=payload, timeout=S1_TIMEOUT)
-    response.raise_for_status()  # errore HTTP (es. server spento) -> eccezione
-    result = response.json()
-
-    if not result.get("choices"):
-        raise ValueError(f"Risposta API senza choices: {result}")
-    
-    choice = result["choices"][0]# si chiede una sola risposta 
+    response = CLIENT.chat([
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": build_user_content(window, max_side)},
+    ])
     return {
-        "text": choice["message"]["content"] or "",
-        "finish_reason": choice.get("finish_reason"),   # "stop" = risposta completa, "length" = troncata
-        "usage": result.get("usage"),
+        "text": response.text,
+        "finish_reason": response.finish_reason,   # "stop" = risposta completa, "length" = troncata
+        "usage": response.usage,
     }
 
 

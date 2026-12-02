@@ -26,10 +26,9 @@ import re
 import time
 from pathlib import Path
 
-import requests
-
-from src.config import API_URL, MODEL_NAME
-from src.utils.images import encode_image, frame_number
+from src.config import MODEL_NAME
+from src.model_client import ModelClient, timestamped_frames
+from src.utils.images import frame_number
 from src.utils.io import load_json, save_json
 from src.utils.parsing import clean_description, parse_ts
 
@@ -43,6 +42,7 @@ PROMPT_VERSION = "baseline_all_v1"
 
 MAX_TOKENS = {"slide": 512, "whole": 2048}
 TIMEOUT = {"slide": 600, "whole": 3600}
+CLIENTS = {mode: ModelClient(max_tokens=MAX_TOKENS[mode], timeout=TIMEOUT[mode]) for mode in MAX_TOKENS}
 
 SYSTEM_PROMPT = """You are an expert video analyzer, specialized in detecting **specific physical interactions**.
 Given {nframes} consecutive frames from a {duration}-second video segment, your task is to:
@@ -132,23 +132,11 @@ def call_model(frame_paths, image_side, mode, temperature):
     duration = round((last - first + 1) / FPS, 2)
     sys_prompt = SYSTEM_PROMPT.replace("{nframes}", str(len(frame_paths))).replace("{duration}", str(duration))
 
-    content = []
-    for path in frame_paths:
-        content.append({"type": "text", "text": f"Timestamp {frame_number(path) / FPS:.1f}s:"})
-        content.append({"type": "image_url", "image_url": {"url": encode_image(path, image_side)}})
+    content = timestamped_frames([(frame_number(path), path) for path in frame_paths], image_side)
 
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": content}],
-        "temperature": temperature,
-        "max_tokens": MAX_TOKENS[mode],
-    }
-    response = requests.post(API_URL, json=payload, timeout=TIMEOUT[mode])
-    if not response.ok:
-        print(f"  [Server {response.status_code}] {response.text[:300]}")
-        response.raise_for_status()
-    choice = response.json()["choices"][0]
-    return choice["message"]["content"] or "", choice.get("finish_reason")
+    messages = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": content}]
+    response = CLIENTS[mode].chat(messages, temperature=temperature)
+    return response.text, response.finish_reason
 
 
 def process_chunk(frame_paths, image_side, mode, raw_path, t_max=None):

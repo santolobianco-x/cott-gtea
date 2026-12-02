@@ -9,13 +9,11 @@ Stage 3: Action Refinement
 """
 import time
 
-import requests
-
 from src.config import (
-    API_URL, FPS, FRAMES_DIR, IMAGE_SIDE, MODEL_NAME, OUTPUTS_DIR,
+    FPS, FRAMES_DIR, IMAGE_SIDE, OUTPUTS_DIR,
     S3_MAX_FRAMES, S3_MAX_TOKENS, S3_PADDING, S3_PAUSE, S3_TEMPERATURE, S3_TIMEOUT,
 )
-from src.utils.images import encode_image   # stessa codifica delle immagini dello Stage 1
+from src.model_client import SERVER_ERRORS, ModelClient, timestamped_frames   # stessa codifica delle immagini dello Stage 1
 from src.utils.io import load_json, save_json
 from src.utils.parsing import clean_description, extract_json, parse_confidence, parse_ts
 
@@ -99,29 +97,19 @@ def build_messages(action, frames, duration, max_side):
         .replace("{duration}", str(duration))
         .replace("{description}", action["action_label"])
     )
-    content = []
-    for idx, path in frames:
-        content.append({"type": "text", "text": f"Timestamp {idx / FPS:.1f}s:"})
-        content.append({"type": "image_url", "image_url": {"url": encode_image(path, max_side)}})
+    content = timestamped_frames(frames, max_side)
     return [
         {"role": "system", "content": sys_prompt},
         {"role": "user", "content": content},
     ]
 
 
+CLIENT = ModelClient(max_tokens=S3_MAX_TOKENS, timeout=S3_TIMEOUT, temperature=S3_TEMPERATURE)
+
+
 def call_model(messages):
     """Invia la richiesta al server e restituisce il testo della risposta."""
-    payload = {
-        "model": MODEL_NAME,
-        "messages": messages,
-        "temperature": S3_TEMPERATURE,
-        "max_tokens": S3_MAX_TOKENS,
-    }
-    response = requests.post(API_URL, json=payload, timeout=S3_TIMEOUT)
-    if not response.ok:
-        print(f"\n[Dettaglio Server {response.status_code}] {response.text[:500]}")
-        response.raise_for_status()
-    return response.json()["choices"][0]["message"]["content"]
+    return CLIENT.chat(messages).text
 
 
 def build_refined(action, raw_text, padded_start, padded_end):
@@ -251,8 +239,13 @@ def run(video_id, image_side=IMAGE_SIDE, force=False):
             print(f"  {'OK' if refined['refined'] else 'FALLBACK'}: "
                   f"{refined['start_time']}s - {refined['end_time']}s | "
                   f"'{refined['description']}' | conf={conf_str}")
+        except SERVER_ERRORS as e:
+            # server spento o che non risponde: ci si ferma SENZA registrare un fallback,
+            # cosi' rilanciando si riprende da questa azione (le precedenti sono gia' salvate)
+            raise SystemExit(f"\nServer del modello non raggiungibile ({type(e).__name__}). "
+                             f"Avvialo e rilancia: lo Stage 3 riprende dall'azione {aid}.") from e
         except Exception as e:
-            # anche in caso di server spento si finisce qui
+            # risposta non utilizzabile (JSON illeggibile, errore HTTP, nessun frame...)
             print(f"  ERRORE ({e}) -> Fallback ai confini dello Stage 2.")
             refined = fallback_result(act)
         refined_map[aid] = refined
