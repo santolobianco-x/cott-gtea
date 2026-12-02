@@ -81,6 +81,7 @@ BASE_WINDOW_SIZE = 12                           # clip della sliding-window (6 s
 BASE_MAX_TOKENS = {"slide": 512, "whole": 2048}
 BASE_TIMEOUT = {"slide": 600, "whole": 3600}
 BASE_RETRY_TEMPERATURES = [0.1, 0.4, 0.7]
+BASE_PAUSE = 0.2          # pausa (s) tra due chiamate, per non sovraccaricare il server
 GRID_LEN = 2.0            # griglia cieca: segmenti da 2 s...
 GRID_PERIOD = 3.0         # ...uno ogni 3 s
 
