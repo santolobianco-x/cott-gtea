@@ -110,10 +110,3 @@ LITE_WINDOW_STRIDE = 8     # passo tra le finestre di training
 LITE_ACT_THR = 0.5         # streaming: un'azione inizia se P(azione) supera 0.5...
 LITE_PROG_HIGH = 0.5       # ...e finisce se la progression era > 0.5...
 LITE_PROG_DROP = 0.3       # ...e crolla di almeno 0.3 (inizia una nuova azione)
-
-
-
-def all_video_ids():
-    """Nomi dei video in data/Videos, ordinati (es. ['S1_Cheese_C1', ...])."""
-    return sorted(p.stem for p in VIDEOS_DIR.glob("*.mp4"))
-
