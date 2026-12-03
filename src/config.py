@@ -111,14 +111,8 @@ LITE_PROG_HIGH = 0.5       # ...e finisce se la progression era > 0.5...
 LITE_PROG_DROP = 0.3       # ...e crolla di almeno 0.3 (inizia una nuova azione)
 
 
-# =============================================================================
-# FUNZIONI DI UTILITA'
-# =============================================================================
+
 def all_video_ids():
     """Nomi dei video in data/Videos, ordinati (es. ['S1_Cheese_C1', ...])."""
     return sorted(p.stem for p in VIDEOS_DIR.glob("*.mp4"))
 
-
-def subject_of(video_id):
-    """Soggetto che ha registrato il video: 'S1_Coffee_C1' -> 'S1'."""
-    return video_id.split("_")[0]
