@@ -20,6 +20,7 @@ VIDEOS_DIR = DATA_DIR / "Videos"                      # video .mp4 di GTEA
 GT_DIR = DATA_DIR / "gtea_labels_71" / "labels"       # label (ground truth) di GTEA
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"                # tutto cio' che la pipeline produce
 FRAMES_DIR = OUTPUTS_DIR / "frames"                   # frame estratti a 2 fps
+FEATURES_DIR = OUTPUTS_DIR / "features"               # feature CLIP di CoTT-Lite (.pt)
 RESULTS_DIR = PROJECT_ROOT / "results"                # CSV/JSON con le metriche
 
 # =============================================================================
