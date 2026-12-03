@@ -36,7 +36,7 @@ from src.utils.parsing import clean_description
 
 TIOU_EVAL = 0.5        
 TIOU_TOUCH = 0.1 # sotto questa soglia due segmenti si considerano "non sovrapposti"
-MERGE_MAX_GAP = 0. #secondi: gap massimo per considerare due predizioni adiacenti
+MERGE_MAX_GAP = 0.5 #secondi: gap massimo per considerare due predizioni adiacenti
 LABEL_SIM_MIN = 0.5
 
 
