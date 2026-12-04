@@ -45,7 +45,7 @@ def check_stage1_health(video_id: str, max_fail_ratio: float = 0.5):
     failed = sum(1 for w in windows if w.get("status") != "success")
     ratio = failed / len(windows)
     if ratio > max_fail_ratio:
-        print(f"\Stage 1 ha fallito su {failed}/{len(windows)} finestre ({ratio*100:.1f}%).")
+        print(f"\nStage 1 ha fallito su {failed}/{len(windows)} finestre ({ratio*100:.1f}%).")
         return False
     return True
 
