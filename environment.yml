@@ -1,6 +1,16 @@
+# Ambiente conda del progetto cott-gtea.
 name: cott_gtea
 channels:
   - defaults
 dependencies:
   - python=3.11
-prefix: /opt/anaconda3/envs/cott_gtea
+  - numpy=2.4.6          
+  - scipy=1.17.1 # matching ungherese e test statistici
+  - pip
+  - pip:
+      - opencv-python==5.0.0.93 # lettura dei video ed estrazione dei frame
+      - pillow==13.0.0 # immagini inviate al modello
+      - requests==2.34.2 # chiamate al server del modello
+      - torch==2.15.0 # CoTT-Lite
+      - torchvision==0.29.2 # richiesto da transformers per preparare le immagini per CLIP
+      - transformers==5.24.0 # CLIP (feature di CoTT-Lite)
