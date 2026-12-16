@@ -1,7 +1,6 @@
 # cott-gtea
 
-Replica di **CoTT** (EMNLP 2026, `2026.emnlp-main.1163`) sul dataset **GTEA**, per il corso di
-Fondamenti di Analisi Dati.
+Replica di **CoTT** sul dataset **GTEA**, progetto in preparazione della tesi.
 
 CoTT etichetta automaticamente le **azioni atomiche** di un video egocentrico (inizio, fine e
 descrizione di ogni azione) con un modello visione-linguaggio, in tre passi:
@@ -15,12 +14,12 @@ le azioni *online*, cioè mentre il video scorre.
 
 ## Differenze rispetto al paper
 
-| | Paper | Qui |
+| | Paper | Replica |
 |---|---|---|
-| Modello | modelli grandi (anche via API) | **Qwen2.5-VL-3B-Instruct** (Q4_K_M) in locale, su un Mac M1 Pro da 8 GB |
-| Feature di CoTT-Lite | EgoVideo | **CLIP ViT-B/16** (più leggero) |
-| Deduplicazione dello Stage 3 | assente | **aggiunta nostra**: unisce le azioni quasi uguali (tIoU ≥ 0.5) |
-| Confidenza | assente | lo Stage 3 chiede anche una confidenza (risultata **non informativa**) |
+| Modello | modelli grandi | **Qwen2.5-VL-3B-Instruct** in locale, su un Mac M1 Pro da 8 GB |
+| Feature di CoTT-Lite | EgoVideo | **CLIP** (più leggero) |
+| Deduplicazione dello Stage 3 | assente | unisce le azioni quasi uguali (tIoU ≥ 0.5) |
+| Confidenza | assente | lo Stage 3 chiede anche una confidenza(non informativa) |
 
 ## Risultati
 
@@ -41,12 +40,10 @@ F1 (pooled) su tutti i 28 video di GTEA, a tre soglie di tIoU (tag `final` in `r
 
 In sintesi:
 - lo Stage 3 batte nettamente le due baseline con lo stesso modello (+12.6 e +14.6 punti a tIoU 0.5);
-- però, a tIoU 0.5, **non è distinguibile da una griglia fissa** che non guarda il video
-  (differenza +0.9, IC 95% [-3.6, +5.6]): con un modello da 3B la localizzazione è il punto debole;
+- però, a tIoU 0.5, **non è distinguibile da una griglia fissa** che non guarda il video: con un modello da 3B la localizzazione è il punto debole;
 - la deduplicazione aggiunge circa 2 punti.
 
-Il confronto statistico completo (bootstrap e Wilcoxon con correzione di Holm) è in
-`results/compare_final_*.csv`.
+Il confronto statistico completo è in `results/compare_final_*.csv`.
 
 ## Struttura
 
