@@ -81,9 +81,7 @@ class ModelClient:
         )
 
 
-# =============================================================================
-# PARTI DEI MESSAGGI
-# =============================================================================
+
 def image_part(path, max_side):
     """Un'immagine come parte di un messaggio (codificata in base64)."""
     return {"type": "image_url", "image_url": {"url": encode_image(path, max_side)}}
